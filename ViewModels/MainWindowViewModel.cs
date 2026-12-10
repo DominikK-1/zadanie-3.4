@@ -141,12 +141,27 @@ public sealed class MainWindowViewModel : ViewModelBase
         _isUpdatingSelection = true;
         try
         {
+            var now = DateTimeOffset.Now;
             if (SelectedNote is not null)
             {
                 var existingNote = SelectedNote;
+                var updatedCopy = new Note
+                {
+                    Id = existingNote.Id,
+                    Title = trimmedTitle,
+                    Content = content,
+                    UpdatedAt = now
+                };
+
+                var notesToSave = Notes
+                    .Select(n => ReferenceEquals(n, existingNote) ? updatedCopy : n)
+                    .ToList();
+
+                _storage.SaveNotes(notesToSave);
+
                 existingNote.Title = trimmedTitle;
                 existingNote.Content = content;
-                existingNote.UpdatedAt = DateTimeOffset.Now;
+                existingNote.UpdatedAt = now;
 
                 var currentIndex = Notes.IndexOf(existingNote);
                 if (currentIndex > 0)
@@ -164,15 +179,17 @@ public sealed class MainWindowViewModel : ViewModelBase
                     Id = Guid.NewGuid(),
                     Title = trimmedTitle,
                     Content = content,
-                    UpdatedAt = DateTimeOffset.Now
+                    UpdatedAt = now
                 };
+
+                var notesToSave = Notes.Prepend(newNote).ToList();
+                _storage.SaveNotes(notesToSave);
 
                 Notes.Insert(0, newNote);
                 SelectedNote = newNote;
             }
 
             Title = trimmedTitle;
-            _storage.SaveNotes(Notes);
             StatusMessage = $"Zapisano notatkę „{trimmedTitle}”.";
         }
         catch (Exception ex)
@@ -198,9 +215,13 @@ public sealed class MainWindowViewModel : ViewModelBase
             var noteToRemove = SelectedNote;
             var deletedTitle = noteToRemove.Title;
 
-            Notes.Remove(noteToRemove);
-            _storage.SaveNotes(Notes);
+            var remainingNotes = Notes
+                .Where(n => !ReferenceEquals(n, noteToRemove))
+                .ToList();
 
+            _storage.SaveNotes(remainingNotes);
+
+            Notes.Remove(noteToRemove);
             SelectedNote = null;
             Title = string.Empty;
             Content = string.Empty;

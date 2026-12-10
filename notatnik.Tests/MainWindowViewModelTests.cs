@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using notatnik.Models;
 using notatnik.Services;
@@ -126,5 +127,48 @@ public sealed class MainWindowViewModelTests : IDisposable
         Assert.Null(vm.SelectedNote);
         Assert.Equal(string.Empty, vm.Title);
         Assert.Empty(_storage.LoadNotes().Notes);
+    }
+
+    [Fact]
+    public void SaveNote_WhenStorageThrows_DoesNotMutateNotesList()
+    {
+        var failingStorage = new FailingSaveNoteStorage();
+        var vm = new MainWindowViewModel(failingStorage)
+        {
+            Title = "Nie zapisze się",
+            Content = "Treść"
+        };
+
+        vm.SaveNoteCommand.Execute(null);
+
+        Assert.Empty(vm.Notes);
+        Assert.Null(vm.SelectedNote);
+        Assert.StartsWith("Błąd zapisu:", vm.StatusMessage);
+    }
+
+    [Fact]
+    public void DeleteNote_WhenStorageThrows_KeepsNoteInList()
+    {
+        var existing = new Note { Title = "Zostaje", Content = "Treść" };
+        var failingStorage = new FailingSaveNoteStorage(existing);
+        var vm = new MainWindowViewModel(failingStorage);
+        vm.SelectedNote = vm.Notes[0];
+
+        vm.DeleteNoteCommand.Execute(null);
+
+        var remaining = Assert.Single(vm.Notes);
+        Assert.Equal("Zostaje", remaining.Title);
+        Assert.Same(remaining, vm.SelectedNote);
+        Assert.StartsWith("Błąd usuwania:", vm.StatusMessage);
+    }
+
+    private sealed class FailingSaveNoteStorage(params Note[] initialNotes) : INoteStorage
+    {
+        public string FilePath => "fake-notes.json";
+
+        public NoteLoadResult LoadNotes() => new(initialNotes, null);
+
+        public void SaveNotes(IEnumerable<Note> notes) =>
+            throw new IOException("Plik jest zablokowany.");
     }
 }
